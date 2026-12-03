@@ -8,6 +8,7 @@ import gameManager from "../../game-state";
 import {
   checkForPartnersDeath,
   handlePlayersAutocomplete,
+  logRoleAction,
 } from "../../game-handlers";
 
 export const data = new SlashCommandBuilder()
@@ -164,6 +165,13 @@ export async function execute(
   game.deadPlayers.set(username, targetRole);
   game.players.delete(targetId);
   game.hasUsedSkill.set(interaction.user.id, true);
+  logRoleAction(
+    "day",
+    "shoot",
+    userRole.name,
+    interaction.user.id,
+    targetId
+  );
 
   await interaction.reply({
     content: `Seu voto para atirar em ${username} foi registrado!`,

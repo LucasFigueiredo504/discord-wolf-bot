@@ -5,7 +5,7 @@ import {
   User,
 } from "discord.js";
 import gameManager from "../../game-state";
-import { handlePlayersAutocomplete } from "../../game-handlers";
+import { handlePlayersAutocomplete, logRoleAction } from "../../game-handlers";
 import { GameState } from "../../types";
 
 const MESSAGES = {
@@ -151,7 +151,13 @@ export async function execute(
   game.nightSkills.set(interaction.user.id, targetId);
   game.nightProtection.set(targetId, true);
   game.hasUsedSkill.set(interaction.user.id, true);
-  console.log(`Guardian ${interaction.user.id} protected ${targetId}`);
+  logRoleAction(
+    "night",
+    "protect",
+    userRole.name,
+    interaction.user.id,
+    targetId
+  );
 
   await interaction.reply({
     content: MESSAGES.SUCCESS(username),

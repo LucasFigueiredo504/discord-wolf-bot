@@ -4,9 +4,11 @@ import { GameState } from "./types";
 class GameStateManager {
   private static instance: GameStateManager;
   private activeGames: Collection<string, GameState>;
+  private actionCooldowns: Map<string, number>;
 
   private constructor() {
     this.activeGames = new Collection();
+    this.actionCooldowns = new Map();
   }
 
   public static getInstance(): GameStateManager {
@@ -35,6 +37,17 @@ class GameStateManager {
 
   hasGame(channelId: string): boolean {
     return this.activeGames.has(channelId);
+  }
+
+  tryBeginAction(channelId: string, userId: string, action: string, milliseconds = 1000): boolean {
+    const key = `${channelId}:${userId}:${action}`;
+    const expiresAt = this.actionCooldowns.get(key);
+    const now = Date.now();
+    if (expiresAt && expiresAt > now) {
+      return false;
+    }
+    this.actionCooldowns.set(key, now + milliseconds);
+    return true;
   }
 }
 

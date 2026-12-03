@@ -2,10 +2,9 @@ import {
   SlashCommandBuilder,
   ChatInputCommandInteraction,
   AutocompleteInteraction,
-  User,
 } from "discord.js";
 import gameManager from "../../game-state";
-import { handlePlayersAutocomplete } from "../../game-handlers";
+import { handlePlayersAutocomplete, logRoleAction } from "../../game-handlers";
 import { GameState } from "../../types";
 
 export const data = new SlashCommandBuilder()
@@ -64,6 +63,14 @@ export async function execute(
     return;
   }
 
+  if (game.hasVoted.has(interaction.user.id)) {
+    await interaction.reply({
+      content: "Você já registrou seu voto nesta votação!",
+      ephemeral: true,
+    });
+    return;
+  }
+
   const targetId = interaction.options.getString("jogador", true);
   if (!game.players.has(targetId)) {
     await interaction.reply({
@@ -73,25 +80,12 @@ export async function execute(
     return;
   }
 
-  let target: { id: string; username: string } | string = targetId;
-  let isTargetABot = targetId.includes("bot_");
-  if (!isTargetABot) {
-    try {
-      target = await interaction.client.users.fetch(targetId);
-      if (target.id === interaction.user.id) {
-        await interaction.reply({
-          content: "Você não pode usar esse em você mesmo!",
-          ephemeral: true,
-        });
-        return;
-      }
-    } catch (error) {
-      await interaction.reply({
-        content: "Erro ao buscar o jogador!",
-        ephemeral: true,
-      });
-      return;
-    }
+  if (targetId === interaction.user.id) {
+    await interaction.reply({
+      content: "Você não pode votar em você mesmo!",
+      ephemeral: true,
+    });
+    return;
   }
 
   if (!game.players.has(interaction.user.id)) {
@@ -107,10 +101,19 @@ export async function execute(
     game.votes.set(`${interaction.user.id}-1`, targetId);
   }
   game.votes.set(interaction.user.id, targetId);
+  game.hasVoted.add(interaction.user.id);
+  logRoleAction(
+    "voting",
+    "vote",
+    userRole?.name ?? "unknown",
+    interaction.user.id,
+    targetId
+  );
 
-  const username = isTargetABot
-    ? game.botUsers.get(targetId)!
-    : (target as User).username;
+  const username = targetId.includes("bot_")
+    ? game.botUsers.get(targetId) ?? "bot"
+    : interaction.client.users.cache.get(targetId)?.username ??
+      `<@${targetId}>`;
   await interaction.reply({
     content: `${interaction.user.username} votou em ${username}!`,
   });

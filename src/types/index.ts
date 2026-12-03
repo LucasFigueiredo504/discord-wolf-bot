@@ -26,4 +26,5 @@ export interface GameState {
   status: "waiting" | "night" | "morning-results" | "voting";
   startTime: number;
   playerSkillUsage: Map<string, number>;
+  hasVoted: Set<string>;
 }

@@ -5,7 +5,7 @@ import {
   User,
 } from "discord.js";
 import gameManager from "../../game-state";
-import { handlePlayersAutocomplete } from "../../game-handlers";
+import { handlePlayersAutocomplete, logRoleAction } from "../../game-handlers";
 import { GameState } from "../../types";
 
 const MESSAGES = {
@@ -152,7 +152,7 @@ export async function execute(
 
   game.nightSkills.set(interaction.user.id, targetId);
   game.hasUsedSkill.set(interaction.user.id, true);
-  console.log(`Courtesan ${interaction.user.id} visited ${targetId}`);
+  logRoleAction("night", "visit", userRole.name, interaction.user.id, targetId);
 
   await interaction.reply({
     content: MESSAGES.SUCCESS(username),

@@ -9,7 +9,7 @@ import {
 import { setTimeout } from "node:timers/promises";
 import gameManager from "./game-state";
 import { GameState } from "./types";
-import { checkForPartnersDeath } from "./game-handlers";
+import { checkForPartnersDeath, logRoleAction } from "./game-handlers";
 
 function createBotPlayers(game: GameState, numberOfBots: number): void {
   const botNames = [
@@ -45,6 +45,7 @@ async function handleBotDayActions(
     if (!playerId.includes("bot_")) {
       continue;
     }
+    if (!game.players.has(playerId)) continue;
     const botName = game.botUsers.get(playerId)!;
 
     if (role.name === "Atirador") {
@@ -85,11 +86,14 @@ async function handleBotDayActions(
 
         game.playerSkillUsage.set(playerId, skillUsage + 1);
         game.players.delete(randomPlayer);
+        logRoleAction("day", "shoot", role.name, playerId, randomPlayer);
 
         await interaction.followUp(
           `💥BAANG! Um tiro ecoa em meio a multidão, se trata de ${botName} que acabou de atirar em ${targetName}!\n ${targetName} era o ${targetRole.name}`
         );
         checkForPartnersDeath(interaction, game);
+      } else {
+        logRoleAction("day", "shoot-pass", role.name, playerId);
       }
     }
   }
@@ -100,6 +104,7 @@ async function handleBotNightActions(game: GameState): Promise<void> {
     if (!playerId.includes("bot_")) {
       continue;
     }
+    if (!game.players.has(playerId)) continue;
     if (game.cantUseSkill.get(playerId)) {
       game.cantUseSkill.delete(playerId);
       continue;
@@ -127,24 +132,28 @@ async function handleBotNightActions(game: GameState): Promise<void> {
             Math.floor(Math.random() * eligiblePlayersByRole.length)
           ];
         game.nightKill.set(playerId, randomPlayer);
+        logRoleAction("night", "attack", role.name, playerId, randomPlayer);
         break;
       }
       case "Cortesã": {
         const randomPlayer =
           eligiblePlayers[Math.floor(Math.random() * eligiblePlayers.length)];
         game.nightSkills.set(playerId, randomPlayer);
+        logRoleAction("night", "visit", role.name, playerId, randomPlayer);
         break;
       }
       case "Vidente": {
         const randomPlayer =
           eligiblePlayers[Math.floor(Math.random() * eligiblePlayers.length)];
         game.nightSkills.set(playerId, randomPlayer);
+        logRoleAction("night", "inspect", role.name, playerId, randomPlayer);
         break;
       }
       case "Anjo da guarda": {
         const randomPlayer =
           eligiblePlayers[Math.floor(Math.random() * eligiblePlayers.length)];
         game.nightProtection.set(randomPlayer, true);
+        logRoleAction("night", "protect", role.name, playerId, randomPlayer);
         break;
       }
       case "Cupido": {
@@ -165,7 +174,7 @@ async function handleBotNightActions(game: GameState): Promise<void> {
         game.hasUsedSkill.set(playerId, true);
         game.playerSkillUsage.set(playerId, 1);
 
-        console.log(`Cupido bot ${playerId} united ${player1} and ${player2}`);
+        logRoleAction("night", "pair", role.name, playerId, player1, player2);
         break;
       }
       default:
@@ -189,6 +198,13 @@ async function handleBotVoting(
     const randomPlayer =
       eligiblePlayers[Math.floor(Math.random() * eligiblePlayers.length)];
     game.votes.set(player, randomPlayer);
+    logRoleAction(
+      "voting",
+      "vote",
+      game.playerRoles.get(player)?.name ?? "unknown",
+      player,
+      randomPlayer
+    );
 
     const botName = game.botUsers.get(player)!;
     let targetName: string;

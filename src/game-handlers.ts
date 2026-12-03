@@ -23,6 +23,19 @@ interface Victim {
   role: string;
 }
 
+export function logRoleAction(
+  phase: "night" | "day" | "voting",
+  action: string,
+  role: string,
+  actorId: string,
+  ...targetIds: string[]
+): void {
+  const targets = targetIds.length ? ` targets=${targetIds.join(",")}` : "";
+  console.info(
+    `[ACTION] phase=${phase} action=${action} role="${role}" actor=${actorId}${targets}`
+  );
+}
+
 const roles: Role[] = [
   {
     name: "Lobo",
@@ -222,14 +235,20 @@ async function handleNightKills(
     }
 
     if (game.nightProtection.has(targetId)) {
-      game.nightProtection.delete(targetId);
+      logRoleAction("night", "attack-blocked", userRole, userId, targetId);
       if (!userId.includes("bot_")) {
         game.nightSkills.set(userId, MESSAGES.WOLF_PROTECTED);
       }
       continue;
     }
     if (!game.players.has(targetId)) {
-      console.warn(`Victim ${targetId} not found in game.players`);
+      logRoleAction(
+        "night",
+        "attack-skipped-target-not-alive",
+        userRole,
+        userId,
+        targetId
+      );
       continue;
     }
 
@@ -248,7 +267,13 @@ async function handleNightKills(
         .fetch(targetId)
         .catch(() => null);
       if (!victimUser) {
-        console.error(`Failed to fetch user ${targetId}`);
+        logRoleAction(
+          "night",
+          "attack-skipped-target-fetch-failed",
+          userRole,
+          userId,
+          targetId
+        );
         continue;
       }
       username = victimUser.username;
@@ -257,6 +282,7 @@ async function handleNightKills(
     }
 
     if (victimRole?.name === "Bêbado" && userRole === "Lobo") {
+      game.cantUseSkill.set(userId, true);
       if (!userId.includes("bot_")) {
         const user = await interaction.client.users.fetch(userId);
         await user.send(
@@ -269,6 +295,7 @@ async function handleNightKills(
     victims.push({ user: { username }, role: victimRole.name });
     game.players.delete(targetId);
     game.deadPlayers.set(username, victimRole);
+    logRoleAction("night", "attack-killed", userRole, userId, targetId);
 
     if (!isBot && victimUser) {
       const killedEmbed = new EmbedBuilder()
@@ -296,6 +323,12 @@ async function handleNewRound(
     | GameState
     | undefined;
   if (!game) return;
+
+  game.votes.clear();
+  game.hasVoted.clear();
+  game.nightKill.clear();
+  game.nightSkills.clear();
+  game.nightProtection.clear();
 
   if (game.playerRoles.size === 0) {
     game.playerRoles = await assignRoles(game.players);
@@ -475,7 +508,10 @@ async function sendPrivateNightMessages(
   game: GameState
 ): Promise<void> {
   const wolves = Array.from(game.playerRoles.entries())
-    .filter(([_, role]) => role.name === "Lobo")
+    .filter(
+      ([playerId, role]) =>
+        role.name === "Lobo" && game.players.has(playerId)
+    )
     .map(([playerId]) => playerId);
 
   if (wolves.length > 0) {
@@ -491,11 +527,9 @@ async function sendPrivateNightMessages(
 
     for (const wolfId of wolves) {
       if (wolfId.includes("bot_")) continue;
+      if (!game.players.has(wolfId)) continue;
       const wolf = await interaction.client.users.fetch(wolfId);
       const canUseSkill = !game.cantUseSkill.get(wolfId);
-      if (game.deadPlayers.has(wolfId)) {
-        continue;
-      }
       if (canUseSkill) {
         try {
           await wolf.send(
@@ -506,18 +540,20 @@ async function sendPrivateNightMessages(
         } catch (error) {
           console.error(`Couldn't send DM to wolf ${wolf.username}`);
         }
+      } else {
+        game.cantUseSkill.delete(wolfId);
       }
     }
   }
 
   const others = Array.from(game.playerRoles.entries())
-    .filter(([_, role]) => role.name !== "Lobo")
+    .filter(
+      ([playerId, role]) =>
+        role.name !== "Lobo" && game.players.has(playerId)
+    )
     .map(([villagerId, role]) => ({ villagerId, role }));
 
   for (const { villagerId, role } of others) {
-    if (game.deadPlayers.has(villagerId)) {
-      continue;
-    }
     if (villagerId.includes("bot_")) continue;
     const canUseSkill = !game.cantUseSkill.get(villagerId);
     if (canUseSkill) {
@@ -527,6 +563,8 @@ async function sendPrivateNightMessages(
       } catch (error) {
         console.error(`Couldn't send DM to villager ${villagerId}`);
       }
+    } else {
+      game.cantUseSkill.delete(villagerId);
     }
   }
 }
@@ -536,13 +574,12 @@ async function sendPrivateDayMessages(
   game: GameState
 ): Promise<void> {
   const shooters = Array.from(game.playerRoles.entries())
-    .filter(([_, role]) => role.name === "Atirador")
+    .filter(
+      ([userId, role]) => role.name === "Atirador" && game.players.has(userId)
+    )
     .map(([userId, role]) => ({ userId, role }));
 
   for (const { userId, role } of shooters) {
-    if (game.deadPlayers.has(userId)) {
-      continue;
-    }
     if (userId.includes("bot_")) continue;
     const canUseSkill = !game.cantUseSkill.get(userId);
     if (canUseSkill) {
@@ -588,6 +625,13 @@ async function handleNightSkillsResults(
       const targetRole = game.playerRoles.get(targetId)!;
 
       if (skillUserRole.name === "Vidente") {
+        logRoleAction(
+          "night",
+          "inspect-result",
+          skillUserRole.name,
+          userId,
+          targetId
+        );
         await skillUser.send(`Você vê que ${username} é o ${targetRole.name}`);
       } else if (skillUserRole.name === "Cortesã") {
         const findPlayerIdWithTarget = (targetId: string): string | null => {
@@ -598,6 +642,13 @@ async function handleNightSkillsResults(
         };
 
         if (targetRole.name === "Lobo") {
+          logRoleAction(
+            "night",
+            "visit-result-killed-by-wolf",
+            skillUserRole.name,
+            userId,
+            targetId
+          );
           await skillUser.send(
             `Ao visitar ${username}, tudo parecia ótimo até que ao chegarem no quarto, ${username} começou a rosnar e revelar garras e dentes enormes! ${username} era o ${targetRole.name}!\nVocê morreu!`
           );
@@ -609,14 +660,24 @@ async function handleNightSkillsResults(
             `Um cheiro podre emana do chiqueiro da vila, ao inspecionar, os aldeões descobrem que se trata da carcaça de ${skillUser.username}!\nEle era a cortesã.`
           );
           didSomeoneDie = true;
-          return didSomeoneDie;
+          continue;
         }
 
         const attackingWolfId = findPlayerIdWithTarget(targetId);
         if (attackingWolfId) {
-          const attackingWolfUser = await interaction.client.users.fetch(
-            attackingWolfId
+          logRoleAction(
+            "night",
+            "visit-result-killed-by-attacking-wolf",
+            skillUserRole.name,
+            userId,
+            targetId
           );
+          let attackingWolfUser: User | null = null;
+          if (!attackingWolfId.includes("bot_")) {
+            attackingWolfUser = await interaction.client.users
+              .fetch(attackingWolfId)
+              .catch(() => null);
+          }
           await skillUser.send(
             `Ao entrar na casa de ${username}, você escuta fortes barulhos e ao investigar você encontra ${username} sendo atacado pelo lobo!\nO lobo vira pra você e parte para o ataque!\nVocê morreu!`
           );
@@ -628,24 +689,40 @@ async function handleNightSkillsResults(
             `Um cheiro podre emana do chiqueiro da vila, ao inspecionar, os aldeões descobrem que se trata da carcaça de ${skillUser.username}!\nEle era a cortesã.`
           );
 
-          try {
-            await attackingWolfUser.send(
-              `Ao realizar seu ataque noturno, ${skillUser.username} aparece na casa onde você estava, você aproveita e o devora também!`
-            );
-          } catch (error) {
-            console.error(
-              `Couldn't send DM to wolf ${attackingWolfUser.username}`
-            );
+          if (attackingWolfUser) {
+            try {
+              await attackingWolfUser.send(
+                `Ao realizar seu ataque noturno, ${skillUser.username} aparece na casa onde você estava, você aproveita e o devora também!`
+              );
+            } catch (error) {
+              console.error(
+                `Couldn't send DM to wolf ${attackingWolfUser.username}`
+              );
+            }
           }
           didSomeoneDie = true;
-          return didSomeoneDie;
+          continue;
         }
 
         await skillUser.send(
           `Após sua visita, você descobriu que ${username} é o ${targetRole.name}`
         );
+        logRoleAction(
+          "night",
+          "visit-result-safe",
+          skillUserRole.name,
+          userId,
+          targetId
+        );
       } else if (skillUserRole.name === "Anjo da guarda") {
-        if (!game.nightProtection.has(userId)) {
+        if (game.nightProtection.has(targetId)) {
+          logRoleAction(
+            "night",
+            "protect-result-success",
+            skillUserRole.name,
+            userId,
+            targetId
+          );
           try {
             await skillUser.send(
               `Sua proteção foi forte e ${username} sobreviveu esta noite!`
@@ -653,8 +730,16 @@ async function handleNightSkillsResults(
           } catch (error) {
             console.error(`Couldn't send DM to ${skillUser.username}`);
           }
+          game.nightProtection.delete(targetId);
           continue;
         }
+        logRoleAction(
+          "night",
+          "protect-result-no-attack",
+          skillUserRole.name,
+          userId,
+          targetId
+        );
         game.nightProtection.delete(userId);
       }
     }
@@ -669,12 +754,15 @@ async function checkEndGameStatus(
 ): Promise<void> {
   const playerCount = game.players.size;
 
-  // Get role counts
+  // Count only players who are alive. Player-role maps intentionally retain
+  // all assigned roles so role reveals remain available after deaths.
   let wolfCount = 0;
   let killerCount = 0;
   let otherCount = 0;
 
-  for (const role of game.playerRoles.values()) {
+  for (const playerId of game.players.keys()) {
+    const role = game.playerRoles.get(playerId);
+    if (!role) continue;
     if (role.name === "Lobo") wolfCount++;
     else if (role.name === "Assassino") killerCount++;
     else otherCount++;
@@ -682,9 +770,9 @@ async function checkEndGameStatus(
 
   // Wolves win if they are equal or more than the other players
   if (wolfCount > 0 && wolfCount >= otherCount) {
-    const wolfPlayerId = Array.from(game.playerRoles.entries()).find(
-      ([, role]) => role.name === "Lobo"
-    )?.[0];
+    const wolfPlayerId = Array.from(game.players.keys()).find(
+      (playerId) => game.playerRoles.get(playerId)?.name === "Lobo"
+    );
 
     const name = wolfPlayerId?.includes("bot_")
       ? game.botUsers.get(wolfPlayerId)!
@@ -709,9 +797,9 @@ async function checkEndGameStatus(
 
   // Killer wins if he's the last special role alive
   if (killerCount === 1 && wolfCount === 0 && playerCount === 1) {
-    const killerPlayerId = Array.from(game.playerRoles.entries()).find(
-      ([, role]) => role.name === "Assassino"
-    )?.[0];
+    const killerPlayerId = Array.from(game.players.keys()).find(
+      (playerId) => game.playerRoles.get(playerId)?.name === "Assassino"
+    );
 
     const name = killerPlayerId?.includes("bot_")
       ? game.botUsers.get(killerPlayerId)!

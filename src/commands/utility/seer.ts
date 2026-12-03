@@ -5,7 +5,7 @@ import {
   User,
 } from "discord.js";
 import gameManager from "../../game-state";
-import { handlePlayersAutocomplete } from "../../game-handlers";
+import { handlePlayersAutocomplete, logRoleAction } from "../../game-handlers";
 import { GameState } from "../../types";
 
 export const data = new SlashCommandBuilder()
@@ -138,6 +138,7 @@ export async function execute(
 
   game.nightSkills.set(interaction.user.id, targetId);
   game.hasUsedSkill.set(interaction.user.id, true);
+  logRoleAction("night", "inspect", userRole.name, interaction.user.id, targetId);
 
   const username = isTargetABot
     ? game.botUsers.get(targetId)!

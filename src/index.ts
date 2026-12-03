@@ -32,6 +32,9 @@ const client = new Client({
   ],
 });
 client.commands = new Collection<string, Command>();
+client.on("error", (error) => {
+  console.warn("[WARN] Discord client error; keeping the bot running:", error);
+});
 
 const foldersPath = path.join(__dirname, "commands");
 const commandFolders = fs.readdirSync(foldersPath);
@@ -101,12 +104,21 @@ async function loadEvents() {
       const event = eventModule.default || eventModule;
 
       if (event.name && event.execute) {
+        const listener = (...args: unknown[]) => {
+          void Promise.resolve()
+            .then(() => event.execute(...args))
+            .catch((error) => {
+              console.warn(
+                `[WARN] Event ${event.name} failed; keeping the bot running:`,
+                error
+              );
+            });
+        };
+
         if (event.once) {
-          client.once(event.name, (...args: unknown[]) =>
-            event.execute(...args)
-          );
+          client.once(event.name, listener);
         } else {
-          client.on(event.name, (...args: unknown[]) => event.execute(...args));
+          client.on(event.name, listener);
         }
         console.log(`[INFO] Successfully loaded event ${event.name}`);
       } else {

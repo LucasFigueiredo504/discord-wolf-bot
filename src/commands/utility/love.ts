@@ -5,7 +5,7 @@ import {
   User,
 } from "discord.js";
 import gameManager from "../../game-state";
-import { handlePlayersAutocomplete } from "../../game-handlers";
+import { handlePlayersAutocomplete, logRoleAction } from "../../game-handlers";
 import { GameState } from "../../types";
 
 const MESSAGES = {
@@ -181,8 +181,13 @@ export async function execute(
   game.loveUnion.set(targetId, targetIdTwo);
   game.loveUnion.set(targetIdTwo, targetId);
   game.hasUsedSkill.set(interaction.user.id, true);
-  console.log(
-    `Cupid ${interaction.user.id} paired ${targetId} with ${targetIdTwo}`
+  logRoleAction(
+    "night",
+    "pair",
+    userRole.name,
+    interaction.user.id,
+    targetId,
+    targetIdTwo
   );
 
   await interaction.reply({

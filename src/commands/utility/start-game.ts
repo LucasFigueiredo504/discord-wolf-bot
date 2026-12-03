@@ -35,6 +35,8 @@ export async function execute(
     return;
   }
 
+  await interaction.deferReply();
+
   const gameState: GameState = {
     players: new Map(),
     botUsers: new Map(),
@@ -50,6 +52,7 @@ export async function execute(
     nightProtection: new Map(),
     loveUnion: new Map(),
     cantUseSkill: new Map(),
+    hasVoted: new Set(),
   };
   gameManager.setGame(interaction.channelId, gameState);
   console.log(`New game started in channel ${interaction.channelId}`);
@@ -68,7 +71,7 @@ export async function execute(
       "https://i.pinimg.com/originals/be/75/55/be7555b15ad63c2d5ec78e5f3142ff49.gif"
     );
 
-  await interaction.reply({
+  await interaction.editReply({
     embeds: [gameEmbed],
     components: [row],
   });
