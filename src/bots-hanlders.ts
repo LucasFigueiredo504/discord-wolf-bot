@@ -1,14 +1,6 @@
-import {
-  ButtonBuilder,
-  EmbedBuilder,
-  ButtonStyle,
-  ActionRowBuilder,
-  ChatInputCommandInteraction,
-  User,
-} from "discord.js";
 import { setTimeout } from "node:timers/promises";
 import gameManager from "./game-state";
-import { GameState } from "./types";
+import { GameContext, GameState } from "./types";
 import { checkForPartnersDeath, logRoleAction } from "./game-handlers";
 
 function createBotPlayers(game: GameState, numberOfBots: number): void {
@@ -38,7 +30,7 @@ function createBotPlayers(game: GameState, numberOfBots: number): void {
 }
 
 async function handleBotDayActions(
-  interaction: ChatInputCommandInteraction,
+  context: GameContext,
   game: GameState
 ): Promise<void> {
   for (const [playerId, role] of game.playerRoles) {
@@ -70,28 +62,28 @@ async function handleBotDayActions(
         let targetName: string;
         if (!randomPlayer.includes("bot_")) {
           try {
-            const targetUser = await interaction.client.users.fetch(
+            const targetUser = await context.client.users.fetch(
               randomPlayer
             );
             targetName = targetUser.username;
-            game.deadPlayers.set(targetName, targetRole);
+            game.deadPlayers.set(randomPlayer, targetRole);
           } catch (error) {
             console.error(`Failed to fetch user ${randomPlayer}:`, error);
             continue;
           }
         } else {
           targetName = game.botUsers.get(randomPlayer)!;
-          game.deadPlayers.set(targetName, targetRole);
+          game.deadPlayers.set(randomPlayer, targetRole);
         }
 
         game.playerSkillUsage.set(playerId, skillUsage + 1);
         game.players.delete(randomPlayer);
         logRoleAction("day", "shoot", role.name, playerId, randomPlayer);
 
-        await interaction.followUp(
+        await context.channel.send(
           `💥BAANG! Um tiro ecoa em meio a multidão, se trata de ${botName} que acabou de atirar em ${targetName}!\n ${targetName} era o ${targetRole.name}`
         );
-        checkForPartnersDeath(interaction, game);
+        await checkForPartnersDeath(context, game);
       } else {
         logRoleAction("day", "shoot-pass", role.name, playerId);
       }
@@ -184,7 +176,7 @@ async function handleBotNightActions(game: GameState): Promise<void> {
 }
 
 async function handleBotVoting(
-  interaction: ChatInputCommandInteraction,
+  context: GameContext,
   game: GameState
 ): Promise<void> {
   for (const player of game.players.keys()) {
@@ -212,7 +204,7 @@ async function handleBotVoting(
       targetName = game.botUsers.get(randomPlayer)!;
     } else {
       try {
-        targetName = (await interaction.client.users.fetch(randomPlayer))
+        targetName = (await context.client.users.fetch(randomPlayer))
           .username;
       } catch (error) {
         console.error(`Failed to fetch user ${randomPlayer}:`, error);
@@ -220,7 +212,7 @@ async function handleBotVoting(
       }
     }
 
-    await interaction.followUp(`${botName} votou em ${targetName}`);
+    await context.channel.send(`${botName} votou em ${targetName}`);
 
     const playerRole = game.playerRoles.get(player);
     if (playerRole?.name === "Prefeito") {

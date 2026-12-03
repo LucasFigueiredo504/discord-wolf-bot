@@ -2,6 +2,7 @@ import {
   SlashCommandBuilder,
   ChatInputCommandInteraction,
   AutocompleteInteraction,
+  MessageFlags,
 } from "discord.js";
 import gameManager from "../../game-state";
 import { handlePlayersAutocomplete, logRoleAction } from "../../game-handlers";
@@ -50,7 +51,7 @@ export async function execute(
   if (!game?.players) {
     await interaction.reply({
       content: "Ocorreu um erro!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -58,7 +59,7 @@ export async function execute(
   if (game.status !== "voting") {
     await interaction.reply({
       content: "Não há uma votação em andamento no momento!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -66,7 +67,7 @@ export async function execute(
   if (game.hasVoted.has(interaction.user.id)) {
     await interaction.reply({
       content: "Você já registrou seu voto nesta votação!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -75,7 +76,7 @@ export async function execute(
   if (!game.players.has(targetId)) {
     await interaction.reply({
       content: "Este jogador não é válido!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -83,7 +84,7 @@ export async function execute(
   if (targetId === interaction.user.id) {
     await interaction.reply({
       content: "Você não pode votar em você mesmo!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -91,7 +92,7 @@ export async function execute(
   if (!game.players.has(interaction.user.id)) {
     await interaction.reply({
       content: "Você não está participando deste jogo!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }

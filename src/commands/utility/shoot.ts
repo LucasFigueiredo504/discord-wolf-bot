@@ -3,10 +3,12 @@ import {
   ChatInputCommandInteraction,
   AutocompleteInteraction,
   User,
+  MessageFlags,
 } from "discord.js";
 import gameManager from "../../game-state";
 import {
   checkForPartnersDeath,
+  createGameContext,
   handlePlayersAutocomplete,
   logRoleAction,
 } from "../../game-handlers";
@@ -51,11 +53,20 @@ export async function autocomplete(
 export async function execute(
   interaction: ChatInputCommandInteraction
 ): Promise<void> {
+  const context = createGameContext(interaction);
+  if (!context) {
+    await interaction.reply({
+      content: "Este comando precisa ser usado em um canal de texto.",
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
   const game = gameManager.getGame(interaction.channelId);
   if (!game?.players) {
     await interaction.reply({
       content: "Ocorreu um erro!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -64,7 +75,7 @@ export async function execute(
   if (!game.players.has(targetId)) {
     await interaction.reply({
       content: "Este jogador não é válido!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -72,7 +83,7 @@ export async function execute(
   if (game.hasUsedSkill.has(interaction.user.id)) {
     await interaction.reply({
       content: "Você não pode usar esse comando!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -81,7 +92,7 @@ export async function execute(
   if (userRole?.name !== "Atirador") {
     await interaction.reply({
       content: "Você não pode usar esse comando!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -89,7 +100,7 @@ export async function execute(
   if (game.status !== "morning-results") {
     await interaction.reply({
       content: "Não é possível usar este comando agora!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -97,7 +108,7 @@ export async function execute(
   if (!game.players.has(interaction.user.id)) {
     await interaction.reply({
       content: "Você não está participando deste jogo!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -106,7 +117,7 @@ export async function execute(
   if (!canUseSkill) {
     await interaction.reply({
       content: "Você não pode usar este comando agora!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -115,7 +126,7 @@ export async function execute(
   if (skillUsage >= 2) {
     await interaction.reply({
       content: "Você não possui mais balas!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -128,21 +139,21 @@ export async function execute(
       if (target.id === interaction.user.id) {
         await interaction.reply({
           content: "Você não pode usar esse em você mesmo!",
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
         return;
       }
       if (!game.players.has(target.id)) {
         await interaction.reply({
           content: "Este jogador não está participando do jogo!",
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
         return;
       }
     } catch (error) {
       await interaction.reply({
         content: "Erro ao buscar o jogador!",
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
       return;
     }
@@ -152,7 +163,7 @@ export async function execute(
   if (!targetRole) {
     await interaction.reply({
       content: "Erro: Jogador alvo não encontrado!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -162,7 +173,7 @@ export async function execute(
     : (target as User).username;
 
   game.playerSkillUsage.set(interaction.user.id, skillUsage + 1);
-  game.deadPlayers.set(username, targetRole);
+  game.deadPlayers.set(targetId, targetRole);
   game.players.delete(targetId);
   game.hasUsedSkill.set(interaction.user.id, true);
   logRoleAction(
@@ -175,10 +186,10 @@ export async function execute(
 
   await interaction.reply({
     content: `Seu voto para atirar em ${username} foi registrado!`,
-    ephemeral: true,
+    flags: MessageFlags.Ephemeral,
   });
-  await interaction.followUp(
+  await context.channel.send(
     `💥BAANG! Um tiro ecoa em meio a multidão, se trata de ${interaction.user.username} que acabou de atirar em ${username}!\n${username} era o ${targetRole.name}`
   );
-  checkForPartnersDeath(interaction, game);
+  await checkForPartnersDeath(context, game);
 }

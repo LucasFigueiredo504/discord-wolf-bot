@@ -3,6 +3,7 @@ import {
   ChatInputCommandInteraction,
   AutocompleteInteraction,
   User,
+  MessageFlags,
 } from "discord.js";
 import gameManager from "../../game-state";
 import { handlePlayersAutocomplete, logRoleAction } from "../../game-handlers";
@@ -31,7 +32,7 @@ async function validateTarget(
   if (!game.players.has(targetId)) {
     await interaction.reply({
       content: MESSAGES.INVALID_PLAYER,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return null;
   }
@@ -41,7 +42,7 @@ async function validateTarget(
       if (user.id === interaction.user.id) {
         await interaction.reply({
           content: MESSAGES.SELF_TARGET,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
         return null;
       }
@@ -50,7 +51,7 @@ async function validateTarget(
       console.error(`Failed to fetch user ${targetId}: ${error}`);
       await interaction.reply({
         content: MESSAGES.FETCH_ERROR,
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
       return null;
     }
@@ -59,7 +60,7 @@ async function validateTarget(
   if (!username) {
     await interaction.reply({
       content: "Erro: Jogador bot não encontrado!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return null;
   }
@@ -93,7 +94,7 @@ export async function execute(
   if (!game?.players) {
     await interaction.reply({
       content: MESSAGES.NO_GAME,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -104,7 +105,7 @@ export async function execute(
   if (targetId === targetIdTwo) {
     await interaction.reply({
       content: MESSAGES.SAME_TARGET,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -112,7 +113,7 @@ export async function execute(
   if (game.hasUsedSkill.has(interaction.user.id)) {
     await interaction.reply({
       content: MESSAGES.SKILL_USED,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -121,7 +122,7 @@ export async function execute(
   if (userRole?.name !== "Cupido") {
     await interaction.reply({
       content: MESSAGES.NOT_CUPID,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -129,7 +130,7 @@ export async function execute(
   if (game.status !== "night") {
     await interaction.reply({
       content: MESSAGES.WRONG_PHASE,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -137,7 +138,7 @@ export async function execute(
   if (!game.players.has(interaction.user.id)) {
     await interaction.reply({
       content: MESSAGES.NOT_PARTICIPANT,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -146,7 +147,7 @@ export async function execute(
   if (!canUseSkill) {
     await interaction.reply({
       content: MESSAGES.SKILL_USED,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -154,7 +155,7 @@ export async function execute(
   if (skillUsage >= 1) {
     await interaction.reply({
       content: "Você já uniu um casal!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -192,7 +193,7 @@ export async function execute(
 
   await interaction.reply({
     content: MESSAGES.SUCCESS(target.username, targetTwo.username),
-    ephemeral: true,
+    flags: MessageFlags.Ephemeral,
   });
 }
 

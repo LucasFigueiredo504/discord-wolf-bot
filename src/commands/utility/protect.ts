@@ -3,6 +3,7 @@ import {
   ChatInputCommandInteraction,
   AutocompleteInteraction,
   User,
+  MessageFlags,
 } from "discord.js";
 import gameManager from "../../game-state";
 import { handlePlayersAutocomplete, logRoleAction } from "../../game-handlers";
@@ -67,7 +68,7 @@ export async function execute(
   if (!game?.players) {
     await interaction.reply({
       content: MESSAGES.NO_GAME,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -76,7 +77,7 @@ export async function execute(
   if (!game.players.has(targetId)) {
     await interaction.reply({
       content: MESSAGES.INVALID_PLAYER,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -84,7 +85,7 @@ export async function execute(
   if (game.hasUsedSkill.has(interaction.user.id)) {
     await interaction.reply({
       content: MESSAGES.SKILL_USED,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -93,7 +94,7 @@ export async function execute(
   if (userRole?.name !== "Anjo da guarda") {
     await interaction.reply({
       content: MESSAGES.NOT_GUARDIAN,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -101,7 +102,7 @@ export async function execute(
   if (game.status !== "night") {
     await interaction.reply({
       content: MESSAGES.WRONG_PHASE,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -109,7 +110,7 @@ export async function execute(
   if (!game.players.has(interaction.user.id)) {
     await interaction.reply({
       content: MESSAGES.NOT_PARTICIPANT,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -118,7 +119,7 @@ export async function execute(
   if (!canUseSkill) {
     await interaction.reply({
       content: MESSAGES.SKILL_USED,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -131,7 +132,7 @@ export async function execute(
       if (targetUser.id === interaction.user.id) {
         await interaction.reply({
           content: MESSAGES.SELF_TARGET,
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
         return;
       }
@@ -140,7 +141,7 @@ export async function execute(
       console.error(`Failed to fetch user ${targetId}: ${error}`);
       await interaction.reply({
         content: MESSAGES.FETCH_ERROR,
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
       return;
     }
@@ -161,6 +162,6 @@ export async function execute(
 
   await interaction.reply({
     content: MESSAGES.SUCCESS(username),
-    ephemeral: true,
+    flags: MessageFlags.Ephemeral,
   });
 }

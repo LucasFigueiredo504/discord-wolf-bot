@@ -3,7 +3,6 @@ import {
   EmbedBuilder,
   ButtonStyle,
   ActionRowBuilder,
-  Client,
   User,
   ChatInputCommandInteraction,
   AutocompleteInteraction,
@@ -16,7 +15,7 @@ import {
 } from "./bots-hanlders";
 import { setTimeout } from "node:timers/promises";
 import gameManager from "./game-state";
-import { GameState, Role } from "./types";
+import { GameContext, GameState, Role } from "./types";
 
 interface Victim {
   user: { username: string };
@@ -34,6 +33,20 @@ export function logRoleAction(
   console.info(
     `[ACTION] phase=${phase} action=${action} role="${role}" actor=${actorId}${targets}`
   );
+}
+
+export function createGameContext(
+  interaction: ChatInputCommandInteraction
+): GameContext | null {
+  const channel = interaction.channel;
+  if (!channel?.isTextBased()) return null;
+  if (!channel.isSendable()) return null;
+
+  return {
+    channelId: interaction.channelId,
+    client: interaction.client,
+    channel,
+  };
 }
 
 const roles: Role[] = [
@@ -207,11 +220,9 @@ async function assignRoles(
 }
 
 async function handleNightKills(
-  interaction: ChatInputCommandInteraction
+  context: GameContext
 ): Promise<Victim[]> {
-  const game = gameManager.getGame(interaction.channelId) as
-    | GameState
-    | undefined;
+  const game = gameManager.getGame(context.channelId);
   const victims: Victim[] = [];
   if (!game || !game.nightKill || game.nightKill.size === 0) return victims;
 
@@ -263,7 +274,7 @@ async function handleNightKills(
     }
 
     if (!isBot) {
-      victimUser = await interaction.client.users
+      victimUser = await context.client.users
         .fetch(targetId)
         .catch(() => null);
       if (!victimUser) {
@@ -284,7 +295,7 @@ async function handleNightKills(
     if (victimRole?.name === "Bêbado" && userRole === "Lobo") {
       game.cantUseSkill.set(userId, true);
       if (!userId.includes("bot_")) {
-        const user = await interaction.client.users.fetch(userId);
+        const user = await context.client.users.fetch(userId);
         await user.send(
           "Você devorou o bêbado, ele ingeriu tanto álcool que até você ficou bêbado ao comê-lo e não poderá atacar na próxima noite!"
         );
@@ -294,7 +305,7 @@ async function handleNightKills(
 
     victims.push({ user: { username }, role: victimRole.name });
     game.players.delete(targetId);
-    game.deadPlayers.set(username, victimRole);
+    game.deadPlayers.set(targetId, victimRole);
     logRoleAction("night", "attack-killed", userRole, userId, targetId);
 
     if (!isBot && victimUser) {
@@ -317,11 +328,9 @@ async function handleNightKills(
 }
 
 async function handleNewRound(
-  interaction: ChatInputCommandInteraction
+  context: GameContext
 ): Promise<void> {
-  const game = gameManager.getGame(interaction.channelId) as
-    | GameState
-    | undefined;
+  const game = gameManager.getGame(context.channelId);
   if (!game) return;
 
   game.votes.clear();
@@ -337,7 +346,7 @@ async function handleNewRound(
       if (playerId.includes("bot_")) {
         continue;
       }
-      const player = await interaction.client.users.fetch(playerId);
+      const player = await context.client.users.fetch(playerId);
 
       const roleEmbed = new EmbedBuilder()
         .setColor(0xff6600)
@@ -352,7 +361,7 @@ async function handleNewRound(
     }
   }
 
-  await displayWhoIsAlive(interaction, game);
+  await displayWhoIsAlive(context, game);
   await setTimeout(5000);
 
   game.status = "night";
@@ -365,15 +374,15 @@ async function handleNewRound(
       "https://media2.giphy.com/media/v1.Y2lkPTc5MGI3NjExNWQ3d25ucnI1Znhnbnk4aDJmdHJxZDRma2Eyc3Jyazc1YWFodTVsZyZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/ZLdy2L5W62WGs/giphy.gif"
     );
 
-  await interaction.followUp({ embeds: [nightEmbed], components: [] });
+  await context.channel.send({ embeds: [nightEmbed], components: [] });
 
   await setTimeout(5000);
-  await interaction.followUp(
+  await context.channel.send(
     "Jogadores tem 60 segundos para realizarem suas ações!"
   );
 
-  await sendPrivateNightMessages(interaction, game);
-  handleBotNightActions(game);
+  await sendPrivateNightMessages(context, game);
+  await handleBotNightActions(game);
 
   await setTimeout(60000);
 
@@ -387,40 +396,40 @@ async function handleNewRound(
       "https://media1.giphy.com/media/v1.Y2lkPTc5MGI3NjExMHh5bG15Z3RxcjMybHU0em1wN3dmOHV2aDM3YjFwMXhkM2JsMWw3MiZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/uFmH8za4E6M5STIiTu/giphy.gif"
     );
 
-  await interaction.followUp({ embeds: [morningAnnouncementEmbed] });
+  await context.channel.send({ embeds: [morningAnnouncementEmbed] });
   await setTimeout(4000);
-  const didSomeoneDie = await handleNightSkillsResults(interaction);
+  const didSomeoneDie = await handleNightSkillsResults(context);
 
-  const nightKillResults = await handleNightKills(interaction);
+  const nightKillResults = await handleNightKills(context);
 
   let morningDescription = "";
-  await sendPrivateDayMessages(interaction, game);
+  await sendPrivateDayMessages(context, game);
 
   if (nightKillResults.length > 0) {
     morningDescription += "\n\n💀 Durante a noite...\n";
     for (const result of [...nightKillResults]) {
       morningDescription += `${result.user.username} foi encontrado morto! Ele era um ${result.role}!\n`;
     }
-    await interaction.followUp(morningDescription);
+    await context.channel.send(morningDescription);
   } else if (!didSomeoneDie) {
     morningDescription += "\n\nMilagrosamente, ninguém morreu esta noite!";
-    await interaction.followUp(morningDescription);
+    await context.channel.send(morningDescription);
   }
-  await checkForPartnersDeath(interaction, game);
+  await checkForPartnersDeath(context, game);
 
   await setTimeout(2000);
-  await handleBotDayActions(interaction, game);
+  await handleBotDayActions(context, game);
   await setTimeout(1000);
 
-  await checkEndGameStatus(interaction, game);
-  if (!gameManager.getGame(interaction.channelId)) {
+  await checkEndGameStatus(context, game);
+  if (!gameManager.getGame(context.channelId)) {
     return;
   }
 
   await setTimeout(4000);
-  await displayWhoIsAlive(interaction, game);
+  await displayWhoIsAlive(context, game);
   await setTimeout(4000);
-  await interaction.followUp(
+  await context.channel.send(
     "Votação para decidir quem vai para forca começa em 30 segundos"
   );
 
@@ -436,19 +445,17 @@ async function handleNewRound(
         "Você tem 60 segundos para votar!"
     );
 
-  await interaction.followUp({ embeds: [morningEmbed] });
-  await handleBotVoting(interaction, game);
+  await context.channel.send({ embeds: [morningEmbed] });
+  await handleBotVoting(context, game);
   await setTimeout(60000);
   game.hasUsedSkill.clear();
-  await handleVotingResults(interaction);
+  await handleVotingResults(context);
 }
 
 async function handleVotingResults(
-  interaction: ChatInputCommandInteraction
+  context: GameContext
 ): Promise<void> {
-  const game = gameManager.getGame(interaction.channelId) as
-    | GameState
-    | undefined;
+  const game = gameManager.getGame(context.channelId);
   if (!game) return;
 
   const voteCounts = new Map<string, number>();
@@ -470,12 +477,12 @@ async function handleVotingResults(
   });
 
   if (playersWithMaxVotes.length > 1) {
-    await interaction.followUp("Ninguém foi eliminado - houve um empate!");
+    await context.channel.send("Ninguém foi eliminado - houve um empate!");
     game.votes.clear();
-    await checkEndGameStatus(interaction, game);
-    if (gameManager.getGame(interaction.channelId)) {
+    await checkEndGameStatus(context, game);
+    if (gameManager.getGame(context.channelId)) {
       await setTimeout(15000);
-      await handleNewRound(interaction);
+      await handleNewRound(context);
     }
     return;
   }
@@ -485,26 +492,26 @@ async function handleVotingResults(
     const isBot = eliminatedId.includes("bot_");
     const username = isBot
       ? game.botUsers.get(eliminatedId) ?? "Unknown Bot"
-      : (await interaction.client.users.fetch(eliminatedId)).username;
+      : (await context.client.users.fetch(eliminatedId)).username;
     const eliminatedRole = game.playerRoles.get(eliminatedId)!;
 
-    await interaction.followUp(
+    await context.channel.send(
       `A vila votou! ${username} foi enforcado!\n${username} era o ${eliminatedRole.name}`
     );
-    game.deadPlayers.set(username, eliminatedRole);
+    game.deadPlayers.set(eliminatedId, eliminatedRole);
     game.players.delete(eliminatedId);
-    checkForPartnersDeath(interaction, game);
+    await checkForPartnersDeath(context, game);
   }
 
   game.votes.clear();
-  await checkEndGameStatus(interaction, game);
-  if (gameManager.getGame(interaction.channelId)) {
+  await checkEndGameStatus(context, game);
+  if (gameManager.getGame(context.channelId)) {
     await setTimeout(15000);
-    await handleNewRound(interaction);
+    await handleNewRound(context);
   }
 }
 async function sendPrivateNightMessages(
-  interaction: ChatInputCommandInteraction,
+  context: GameContext,
   game: GameState
 ): Promise<void> {
   const wolves = Array.from(game.playerRoles.entries())
@@ -518,7 +525,7 @@ async function sendPrivateNightMessages(
     const wolfList = await Promise.all(
       wolves.map(async (wolfId: string) => {
         if (!wolfId.includes("bot_")) {
-          const wolf = await interaction.client.users.fetch(wolfId);
+          const wolf = await context.client.users.fetch(wolfId);
           return wolf.username;
         }
         return game.botUsers.get(wolfId)!;
@@ -528,7 +535,7 @@ async function sendPrivateNightMessages(
     for (const wolfId of wolves) {
       if (wolfId.includes("bot_")) continue;
       if (!game.players.has(wolfId)) continue;
-      const wolf = await interaction.client.users.fetch(wolfId);
+      const wolf = await context.client.users.fetch(wolfId);
       const canUseSkill = !game.cantUseSkill.get(wolfId);
       if (canUseSkill) {
         try {
@@ -558,7 +565,7 @@ async function sendPrivateNightMessages(
     const canUseSkill = !game.cantUseSkill.get(villagerId);
     if (canUseSkill) {
       try {
-        const villager = await interaction.client.users.fetch(villagerId);
+        const villager = await context.client.users.fetch(villagerId);
         await villager.send(role.nightMessage);
       } catch (error) {
         console.error(`Couldn't send DM to villager ${villagerId}`);
@@ -570,7 +577,7 @@ async function sendPrivateNightMessages(
 }
 
 async function sendPrivateDayMessages(
-  interaction: ChatInputCommandInteraction,
+  context: GameContext,
   game: GameState
 ): Promise<void> {
   const shooters = Array.from(game.playerRoles.entries())
@@ -584,7 +591,7 @@ async function sendPrivateDayMessages(
     const canUseSkill = !game.cantUseSkill.get(userId);
     if (canUseSkill) {
       try {
-        const villager = await interaction.client.users.fetch(userId);
+        const villager = await context.client.users.fetch(userId);
         await villager.send(role.dayMessage);
       } catch (error) {
         console.error(`Couldn't send DM to villager ${userId}`);
@@ -594,15 +601,16 @@ async function sendPrivateDayMessages(
 }
 
 async function handleNightSkillsResults(
-  interaction: ChatInputCommandInteraction
+  context: GameContext
 ): Promise<boolean> {
-  const game = gameManager.getGame(interaction.channelId) as GameState;
+  const game = gameManager.getGame(context.channelId);
+  if (!game) return false;
   const skills = Array.from(game.nightSkills.entries());
   let didSomeoneDie = false;
 
   for (const [userId, targetId] of skills) {
     if (userId.includes("bot_")) continue;
-    const skillUser = await interaction.client.users.fetch(userId);
+    const skillUser = await context.client.users.fetch(userId);
     const skillUserRole = game.playerRoles.get(userId)!;
 
     if (skillUserRole.name === "Lobo") {
@@ -617,7 +625,7 @@ async function handleNightSkillsResults(
     const isTargetABot = targetId.includes("bot_");
     if (targetId) {
       const targetUser = !isTargetABot
-        ? await interaction.client.users.fetch(targetId)
+        ? await context.client.users.fetch(targetId)
         : null;
       const username = isTargetABot
         ? game.botUsers.get(targetId)!
@@ -653,10 +661,10 @@ async function handleNightSkillsResults(
             `Ao visitar ${username}, tudo parecia ótimo até que ao chegarem no quarto, ${username} começou a rosnar e revelar garras e dentes enormes! ${username} era o ${targetRole.name}!\nVocê morreu!`
           );
           game.players.delete(userId);
-          game.deadPlayers.set(skillUser.username, skillUserRole);
+          game.deadPlayers.set(userId, skillUserRole);
           game.nightSkills.delete(userId);
 
-          await interaction.followUp(
+          await context.channel.send(
             `Um cheiro podre emana do chiqueiro da vila, ao inspecionar, os aldeões descobrem que se trata da carcaça de ${skillUser.username}!\nEle era a cortesã.`
           );
           didSomeoneDie = true;
@@ -674,7 +682,7 @@ async function handleNightSkillsResults(
           );
           let attackingWolfUser: User | null = null;
           if (!attackingWolfId.includes("bot_")) {
-            attackingWolfUser = await interaction.client.users
+            attackingWolfUser = await context.client.users
               .fetch(attackingWolfId)
               .catch(() => null);
           }
@@ -682,10 +690,10 @@ async function handleNightSkillsResults(
             `Ao entrar na casa de ${username}, você escuta fortes barulhos e ao investigar você encontra ${username} sendo atacado pelo lobo!\nO lobo vira pra você e parte para o ataque!\nVocê morreu!`
           );
           game.players.delete(userId);
-          game.deadPlayers.set(skillUser.username, skillUserRole);
+          game.deadPlayers.set(userId, skillUserRole);
           game.nightSkills.delete(userId);
 
-          await interaction.followUp(
+          await context.channel.send(
             `Um cheiro podre emana do chiqueiro da vila, ao inspecionar, os aldeões descobrem que se trata da carcaça de ${skillUser.username}!\nEle era a cortesã.`
           );
 
@@ -749,7 +757,7 @@ async function handleNightSkillsResults(
 }
 
 async function checkEndGameStatus(
-  interaction: ChatInputCommandInteraction,
+  context: GameContext,
   game: GameState
 ): Promise<void> {
   const playerCount = game.players.size;
@@ -776,9 +784,9 @@ async function checkEndGameStatus(
 
     const name = wolfPlayerId?.includes("bot_")
       ? game.botUsers.get(wolfPlayerId)!
-      : (await interaction.client.users.fetch(wolfPlayerId!)).username;
+      : (await context.client.users.fetch(wolfPlayerId!)).username;
 
-    await interaction.followUp(
+    await context.channel.send(
       `De repente presas e garras começam a surgir em ${name}, que então, parte para devorar o último sobrevivente!`
     );
 
@@ -789,9 +797,9 @@ async function checkEndGameStatus(
         "https://media2.giphy.com/media/v1.Y2lkPTc5MGI3NjExYnhpNnc2N2I2OWoyYzJsNWs1eW41ajhsYjAwYzNkNHN4bWdhMnVhNyZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/tiP6DWUdHhvck/giphy.gif"
       );
 
-    await interaction.followUp({ embeds: [wolfEmbed], components: [] });
-    displayWhoIsAlive(interaction, game, true);
-    gameManager.removeGame(interaction.channelId);
+    await context.channel.send({ embeds: [wolfEmbed], components: [] });
+    await displayWhoIsAlive(context, game, true);
+    gameManager.removeGame(context.channelId);
     return;
   }
 
@@ -803,16 +811,16 @@ async function checkEndGameStatus(
 
     const name = killerPlayerId?.includes("bot_")
       ? game.botUsers.get(killerPlayerId)!
-      : (await interaction.client.users.fetch(killerPlayerId!)).username;
+      : (await context.client.users.fetch(killerPlayerId!)).username;
 
     const killerEmbed = new EmbedBuilder()
       .setColor(0xffff00)
       .setTitle("O jogo acabou! O assassino venceu!")
       .setImage("https://i.giphy.com/8cqVIPHCKLhfO.webp");
 
-    await interaction.followUp({ embeds: [killerEmbed], components: [] });
-    displayWhoIsAlive(interaction, game, true);
-    gameManager.removeGame(interaction.channelId);
+    await context.channel.send({ embeds: [killerEmbed], components: [] });
+    await displayWhoIsAlive(context, game, true);
+    gameManager.removeGame(context.channelId);
     return;
   }
 
@@ -825,22 +833,22 @@ async function checkEndGameStatus(
         "https://www.lascosasquenoshacenfelices.com/wp-content/uploads/2021/08/angrymob.gif"
       );
 
-    await interaction.followUp({ embeds: [villageEmbed], components: [] });
-    displayWhoIsAlive(interaction, game, true);
-    gameManager.removeGame(interaction.channelId);
+    await context.channel.send({ embeds: [villageEmbed], components: [] });
+    await displayWhoIsAlive(context, game, true);
+    gameManager.removeGame(context.channelId);
     return;
   }
 }
 
 async function displayWhoIsAlive(
-  interaction: ChatInputCommandInteraction,
+  context: GameContext,
   game: GameState,
   reveal: boolean = false
 ): Promise<void> {
   let playersAliveDescription = "";
   for (const playerId of game.players.keys()) {
     if (!playerId.includes("bot_")) {
-      const user = await interaction.client.users.fetch(playerId);
+      const user = await context.client.users.fetch(playerId);
       const role = game.playerRoles.get(playerId)!;
       playersAliveDescription += `🧑 ${user.username} ${
         reveal ? `(${role.icon} ${role.name})` : ""
@@ -855,8 +863,11 @@ async function displayWhoIsAlive(
   }
 
   if (game.deadPlayers) {
-    for (const [playerUsername, playerRole] of game.deadPlayers) {
-      playersAliveDescription += `💀 ${playerUsername} (${playerRole.icon} ${playerRole.name})\n`;
+    for (const [playerId, playerRole] of game.deadPlayers) {
+      const username = playerId.includes("bot_")
+        ? game.botUsers.get(playerId) ?? "Unknown Bot"
+        : (await context.client.users.fetch(playerId)).username;
+      playersAliveDescription += `💀 ${username} (${playerRole.icon} ${playerRole.name})\n`;
     }
   }
 
@@ -865,10 +876,10 @@ async function displayWhoIsAlive(
     .setTitle(reveal ? "Papéis da partida" : "Jogadores vivos")
     .setDescription(playersAliveDescription);
 
-  await interaction.followUp({ embeds: [playersAliveEmbed] });
+  await context.channel.send({ embeds: [playersAliveEmbed] });
 }
 async function checkForPartnersDeath(
-  interaction: ChatInputCommandInteraction,
+  context: GameContext,
   game: GameState
 ) {
   const MESSAGES = {
@@ -878,7 +889,11 @@ async function checkForPartnersDeath(
 
   // Create a map of player IDs to usernames
   const playerUsernames = new Map<string, string>();
-  for (const playerId of game.players.keys()) {
+  const involvedPlayers = new Set([
+    ...game.loveUnion.keys(),
+    ...game.loveUnion.values(),
+  ]);
+  for (const playerId of involvedPlayers) {
     if (playerId.includes("bot_")) {
       playerUsernames.set(
         playerId,
@@ -886,24 +901,13 @@ async function checkForPartnersDeath(
       );
     } else {
       try {
-        const user = await interaction.client.users.fetch(playerId);
+        const user = await context.client.users.fetch(playerId);
         playerUsernames.set(playerId, user.username);
       } catch (error) {
         console.error(`Failed to fetch username for ${playerId}:`, error);
       }
     }
   }
-  // Add dead players (assuming deadPlayers uses player IDs as keys)
-  for (const [username, role] of game.deadPlayers) {
-    const playerId = Array.from(game.playerRoles.entries()).find(
-      ([id, r]) =>
-        r === role && (game.botUsers.get(id) === username || id === username)
-    )?.[0];
-    if (playerId) {
-      playerUsernames.set(playerId, username);
-    }
-  }
-
   for (const [playerId, partnerId] of game.loveUnion) {
     if (!game.players.has(playerId)) continue;
     if (!game.players.has(partnerId)) {
@@ -921,11 +925,11 @@ async function checkForPartnersDeath(
       }
 
       game.players.delete(playerId);
-      game.deadPlayers.set(username, victimRole);
+      game.deadPlayers.set(playerId, victimRole);
 
       if (!playerId.includes("bot_")) {
         try {
-          const victimUser = await interaction.client.users.fetch(playerId);
+          const victimUser = await context.client.users.fetch(playerId);
           const loveDeathEmbed = new EmbedBuilder()
             .setColor(0x000066)
             .setDescription(MESSAGES.LOVE_UNION_DEATH(partnerName))
@@ -938,7 +942,7 @@ async function checkForPartnersDeath(
         }
       }
 
-      await interaction.followUp(
+      await context.channel.send(
         `${username} morreu de coração partido após a morte de seu amor, ${partnerName}! Eles eram um ${victimRole.name}.`
       );
     }

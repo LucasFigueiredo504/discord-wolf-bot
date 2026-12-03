@@ -3,6 +3,7 @@ import {
   ChatInputCommandInteraction,
   AutocompleteInteraction,
   User,
+  MessageFlags,
 } from "discord.js";
 import gameManager from "../../game-state";
 import { handlePlayersAutocomplete, logRoleAction } from "../../game-handlers";
@@ -52,7 +53,7 @@ export async function execute(
   if (!game?.players) {
     await interaction.reply({
       content: "Ocorreu um erro!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -61,7 +62,7 @@ export async function execute(
   if (!game.players.has(targetId)) {
     await interaction.reply({
       content: "Este jogador não é válido!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -69,7 +70,7 @@ export async function execute(
   if (game.hasUsedSkill.has(interaction.user.id)) {
     await interaction.reply({
       content: "Você não pode usar esse comando!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -78,7 +79,7 @@ export async function execute(
   if (userRole?.name !== "Vidente") {
     await interaction.reply({
       content: "Você não é um vidente!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -86,7 +87,7 @@ export async function execute(
   if (game.status !== "night") {
     await interaction.reply({
       content: "Não pode usar esse comando agora!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -94,7 +95,7 @@ export async function execute(
   if (!game.players.has(interaction.user.id)) {
     await interaction.reply({
       content: "Você não está participando deste jogo!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -103,7 +104,7 @@ export async function execute(
   if (!canUseSkill) {
     await interaction.reply({
       content: "Você não pode usar este comando agora!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -116,21 +117,21 @@ export async function execute(
       if (target.id === interaction.user.id) {
         await interaction.reply({
           content: "Você não pode usar esse em você mesmo!",
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
         return;
       }
       if (!game.players.has(target.id)) {
         await interaction.reply({
           content: "Este jogador não está participando do jogo!",
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
         return;
       }
     } catch (error) {
       await interaction.reply({
         content: "Erro ao buscar o jogador!",
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
       return;
     }
@@ -145,6 +146,6 @@ export async function execute(
     : (target as User).username;
   await interaction.reply({
     content: `Voto para prever o papel de ${username} foi registrado!`,
-    ephemeral: true,
+    flags: MessageFlags.Ephemeral,
   });
 }

@@ -5,11 +5,16 @@ import {
   ButtonStyle,
   ActionRowBuilder,
   ChatInputCommandInteraction,
+  MessageFlags,
 } from "discord.js";
 import { setTimeout } from "node:timers/promises";
 import gameManager from "../../game-state";
-import { handleNewRound, createBotPlayers } from "../../game-handlers";
-import { GameState } from "../../types";
+import {
+  createGameContext,
+  handleNewRound,
+  createBotPlayers,
+} from "../../game-handlers";
+import { GameContext, GameState } from "../../types";
 
 const MESSAGES = {
   GAME_EXISTS: "Já existe um jogo em andamento neste canal!",
@@ -27,10 +32,19 @@ export const data = new SlashCommandBuilder()
 export async function execute(
   interaction: ChatInputCommandInteraction
 ): Promise<void> {
+  const context = createGameContext(interaction);
+  if (!context) {
+    await interaction.reply({
+      content: "Este comando precisa ser usado em um canal de texto.",
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
   if (gameManager.hasGame(interaction.channelId)) {
     await interaction.reply({
       content: MESSAGES.GAME_EXISTS,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -76,15 +90,21 @@ export async function execute(
     components: [row],
   });
 
+  void runGame(context).catch((error) => {
+    console.error(
+      `Game loop failed in channel ${context.channelId}; removing game:`,
+      error
+    );
+    gameManager.removeGame(context.channelId);
+  });
+}
+
+async function runGame(context: GameContext): Promise<void> {
   await setTimeout(60000);
 
-  const game = gameManager.getGame(interaction.channelId) as
-    | GameState
-    | undefined;
+  const game = gameManager.getGame(context.channelId);
   if (!game) {
-    console.log(
-      `Game not found after timeout in channel ${interaction.channelId}`
-    );
+    console.log(`Game not found after timeout in channel ${context.channelId}`);
     return;
   }
 
@@ -92,19 +112,19 @@ export async function execute(
   if (botsToAdd > 0) {
     createBotPlayers(game, botsToAdd);
     console.log(
-      `Added ${botsToAdd} bot players to game in channel ${interaction.channelId}`
+      `Added ${botsToAdd} bot players to game in channel ${context.channelId}`
     );
   }
   await setTimeout(2000);
 
   if (game.players.size < 2) {
-    await interaction.followUp(MESSAGES.NOT_ENOUGH_PLAYERS);
-    gameManager.removeGame(interaction.channelId);
+    await context.channel.send(MESSAGES.NOT_ENOUGH_PLAYERS);
+    gameManager.removeGame(context.channelId);
     console.log(
-      `Game cancelled in channel ${interaction.channelId} due to insufficient players`
+      `Game cancelled in channel ${context.channelId} due to insufficient players`
     );
     return;
   }
 
-  await handleNewRound(interaction);
+  await handleNewRound(context);
 }

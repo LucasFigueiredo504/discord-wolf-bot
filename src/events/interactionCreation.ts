@@ -5,6 +5,7 @@ import {
   AutocompleteInteraction,
   ChatInputCommandInteraction,
   User,
+  MessageFlags,
 } from "discord.js";
 import gameManager from "../game-state";
 
@@ -22,7 +23,7 @@ async function handleButton(interaction: ButtonInteraction): Promise<void> {
   if (!gameManager.tryBeginAction(interaction.channelId, interaction.user.id, "join-game", 1500)) {
     await interaction.reply({
       content: "Aguarde um instante antes de tentar entrar novamente.",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -31,7 +32,7 @@ async function handleButton(interaction: ButtonInteraction): Promise<void> {
   if (!game || game.status !== "waiting") {
     await interaction.reply({
       content: "Não há um jogo disponível para entrar no momento.",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -39,7 +40,7 @@ async function handleButton(interaction: ButtonInteraction): Promise<void> {
   if (game.players.has(interaction.user.id)) {
     await interaction.reply({
       content: "Você já está participando deste jogo!",
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return;
   }
@@ -81,7 +82,7 @@ export default {
       if (!gameManager.tryBeginAction(interaction.channelId, interaction.user.id, interaction.commandName, 750)) {
         await interaction.reply({
           content: "Aguarde um instante antes de usar este comando novamente.",
-          ephemeral: true,
+          flags: MessageFlags.Ephemeral,
         });
         return;
       }
@@ -108,9 +109,15 @@ export default {
         const content = "There was an error while executing this command!";
         try {
           if (interaction.replied || interaction.deferred) {
-            await interaction.followUp({ content, ephemeral: true });
+            await interaction.followUp({
+              content,
+              flags: MessageFlags.Ephemeral,
+            });
           } else {
-            await interaction.reply({ content, ephemeral: true });
+            await interaction.reply({
+              content,
+              flags: MessageFlags.Ephemeral,
+            });
           }
         } catch (responseError) {
           if (isUnknownInteraction(responseError)) {

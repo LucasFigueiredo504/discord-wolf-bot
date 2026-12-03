@@ -1,4 +1,10 @@
-import { User } from "discord.js";
+import { Client, SendableChannels } from "discord.js";
+
+export interface GameContext {
+  channelId: string;
+  client: Client<true>;
+  channel: SendableChannels;
+}
 
 export interface Role {
   name: string;
@@ -14,6 +20,7 @@ export interface Role {
 export interface GameState {
   players: Map<string, string>;
   playerRoles: Map<string, Role>;
+  /** Player IDs are the keys. */
   deadPlayers: Map<string, Role>;
   nightKill: Map<string, string>;
   nightSkills: Map<string, string>;
